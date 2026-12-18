@@ -1,0 +1,75 @@
+[project]
+name = "supplier-onboarding"
+version = "0.1.0"
+description = "Portal de cadastro e homologação de fornecedores com consulta por CNPJ, revisão documental, aprovação por Compliance e exportação para ERP."
+readme = "README.md"
+requires-python = ">=3.14.8"
+
+authors = [
+    { name = "Rogério Campos", email = "rogerio.campos07@gmail.com" },
+    { name = "Renato Campos", email = "renato.campos84@gmail.com" },
+]
+
+dependencies = [
+    "django>=6.1.4",
+    "psycopg[binary]>=3.3.10,<3.4",
+]
+
+[tool.uv]
+package = false
+
+[project.scripts]
+supplier-onboarding = "supplier_onboarding:main"
+
+[build-system]
+requires = ["uv_build>=0.13.15,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "pytest-cov>=7.1.0",
+    "pytest-django>=4.14.0",
+    "ruff>=0.17.8",
+]
+
+[tool.ruff]
+target-version = "py314"
+line-length = 100
+indent-width = 4
+extend-exclude = [
+    "**/migrations/**",
+]
+
+[tool.ruff.lint]
+select = [
+    "E",    # pycodestyle errors
+    "W",    # pycodestyle warnings
+    "F",    # Pyflakes
+    "I",    # isort
+    "B",    # flake8-bugbear
+    "UP",   # pyupgrade
+    "SIM",  # flake8-simplify
+    "DJ",   # flake8-django
+    "C4",   # flake8-comprehensions
+    "PIE",  # flake8-pie
+    "PT",   # flake8-pytest-style
+    "PL",   # Pylint
+    "RUF",  # Ruff-specific rules
+]
+
+[tool.ruff.lint.pycodestyle]
+max-line-length = 120
+
+[tool.ruff.lint.isort]
+known-third-party = ["django"]
+
+[tool.ruff.format]
+quote-style = "single"
+indent-style = "space"
+skip-magic-trailing-comma = false
+line-ending = "auto"
+docstring-code-format = true
+
+[tool.ruff.lint.per-file-ignores]
+"manage.py" = ["PLC0415"]

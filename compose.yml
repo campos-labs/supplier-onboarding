@@ -1,0 +1,55 @@
+services:
+  db:
+    image: postgres:18.7-trixie
+    command: ["postgres", "-p", "${DB_PORT:-5432}"]
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?Defina POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER:?Defina POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD}
+      PGPORT: "${DB_PORT:-5432}"
+      DB_USER: ${DB_USER:?Defina DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD:?Defina DB_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql
+    configs:
+      - source: init_db
+        target: /docker-entrypoint-initdb.d/01-init.sql
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -h 127.0.0.1 -p "$$PGPORT" -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"
+      interval: 3s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+
+  web:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_HOST: ${DB_HOST:-db}
+      DB_PORT: "${DB_PORT:-5432}"
+      DB_NAME: ${POSTGRES_DB:?Defina POSTGRES_DB}
+      DB_USER: ${DB_USER:?Defina DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD:?Defina DB_PASSWORD}
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?Defina DJANGO_SECRET_KEY}
+      DJANGO_DEBUG: "${DJANGO_DEBUG:-False}"
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - .:/app
+      - /dev/null:/app/.env:ro
+
+volumes:
+  pgdata:
+
+configs:
+  init_db:
+    content: |
+      \getenv app_user DB_USER
+      \getenv app_password DB_PASSWORD
+      \getenv db_name POSTGRES_DB
+      CREATE ROLE :"app_user" LOGIN CREATEDB PASSWORD :'app_password';
+      ALTER DATABASE :"db_name" OWNER TO :"app_user";
