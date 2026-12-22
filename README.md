@@ -12,6 +12,7 @@ O repositório está na etapa de estruturação inicial e contém:
 - Administração nativa do Django em `/admin/`.
 - Ambiente de desenvolvimento com Docker Compose, persistência do banco e verificação de disponibilidade do PostgreSQL.
 - Dependências gerenciadas por `uv`, com ferramentas de desenvolvimento Ruff e Pytest.
+- Testes do Django com PostgreSQL e integração contínua pelo GitHub Actions.
 
 As telas e entidades de onboarding, as integrações externas e os workers ainda não estão implementados. O Compose atual executa apenas os serviços `web` e `db`.
 
@@ -32,7 +33,7 @@ A revisão humana dos documentos é obrigatória. A extração assistida por Gem
 | Python 3.14 e Django 6.1 | Páginas, formulários, autenticação e regras de negócio | Base configurada |
 | PostgreSQL 18 e Psycopg 3 | Persistência e transações | Configurados |
 | uv | Gerenciamento de dependências e arquivo de lock | Configurado |
-| Ruff e Pytest | Análise estática, formatação e testes | Dependências e configuração inicial de Ruff disponíveis; sem suíte de testes própria |
+| Ruff e Pytest | Análise estática, formatação e testes | Testes de inicialização do Django e integração com PostgreSQL |
 | BrasilAPI | Preenchimento assistido por CNPJ | Planejado |
 | MinIO | Armazenamento privado dos documentos originais | Planejado |
 | Taskiq e Redis | Tarefas de extração e entrega ao ERP | Planejado |
@@ -45,7 +46,7 @@ A assinatura dos convites está planejada com `django.core.signing.TimestampSign
 ### Pré-requisitos
 
 - Docker Engine em execução ou Docker Desktop.
-- Docker Compose com suporte a `configs.content`, utilizado pelo `compose.yml`.
+- Docker Compose 2.23.1 ou superior para [`configs.content`](https://docs.docker.com/reference/compose-file/configs/).
 - Porta local `8000` disponível.
 
 Execute os comandos abaixo na raiz deste repositório. Python, uv e PostgreSQL são executados nos containers; não é necessário instalá-los na máquina para seguir este fluxo.
@@ -58,26 +59,7 @@ Se ainda não existir um `.env`, copie o arquivo de exemplo:
 cp .env.example .env
 ```
 
-Edite o `.env` com valores locais, por exemplo:
-
-```dotenv
-# Administração e criação inicial do PostgreSQL
-POSTGRES_DB=supplier_onboarding
-POSTGRES_USER=postgres_admin
-POSTGRES_PASSWORD=substitua_por_uma_senha_local_do_banco
-
-# Conexão utilizada pelo Django
-DB_HOST=db
-DB_PORT=5432
-DB_USER=supplier_app
-DB_PASSWORD=substitua_por_uma_senha_local_da_aplicacao
-
-# Django
-DJANGO_SECRET_KEY=substitua_por_uma_chave_aleatoria
-DJANGO_DEBUG=True
-```
-
-**Ajuste `DB_HOST` e os usuários ao copiar o `.env.example`:** dentro do container, `DB_HOST` deve ser `db`, nome do serviço PostgreSQL no Compose. `POSTGRES_USER` e `DB_USER` devem ser diferentes, pois a inicialização cria um usuário próprio para a aplicação. Os valores de exemplo acima precisam ser substituídos por senhas e uma chave locais.
+Substitua as senhas e a chave do Django por valores locais. Mantenha `DB_HOST=db` e usuários distintos para `POSTGRES_USER` e `DB_USER`, como no [arquivo de exemplo](.env.example). A inicialização do PostgreSQL cria o usuário da aplicação.
 
 | Variável | Uso |
 | --- | --- |
@@ -117,6 +99,31 @@ Atualmente, apenas a rota `/admin/` está configurada. Ainda não há uma págin
 
 O servidor fica publicado em `127.0.0.1:8000`. O PostgreSQL é acessível pelos containers na rede interna, sem porta publicada no host. Essa configuração utiliza `runserver` e foi preparada para desenvolvimento local.
 
+## Testes e integração contínua
+
+Com o ambiente de desenvolvimento iniciado, execute `docker compose exec web pytest` ou acrescente `--cov` para ver a cobertura no terminal. O serviço `web` grava os caches e o arquivo de cobertura em `/tmp` no container.
+
+O `pytest-django` cria `test_<POSTGRES_DB>`, aplica as migrações e remove o banco de testes ao final. Reserve esse nome para a suíte. O Compose concede a permissão `CREATEDB` ao usuário da aplicação na inicialização do banco.
+
+O [workflow de CI](.github/workflows/ci.yml) executa o job `quality` em PRs para a `main` e a cada push na `main`.
+
+<details>
+<summary>Reproduzir a CI em um ambiente isolado</summary>
+
+Na raiz de um clone limpo, execute os comandos abaixo. Reserve o projeto Compose `supplier-tests` para essa finalidade. O banco usa um volume separado, preservado pelo comando `down`.
+
+```bash
+docker compose -p supplier-tests --env-file .env.example build web
+docker compose -p supplier-tests --env-file .env.example run --rm --no-deps web ruff check .
+docker compose -p supplier-tests --env-file .env.example run --rm --no-deps web ruff format --check .
+docker compose -p supplier-tests --env-file .env.example run --rm web python manage.py check
+docker compose -p supplier-tests --env-file .env.example run --rm web python manage.py makemigrations --check --dry-run
+docker compose -p supplier-tests --env-file .env.example run --rm web pytest --cov
+docker compose -p supplier-tests --env-file .env.example down
+```
+
+</details>
+
 ## Comandos úteis
 
 | Ação | Comando |
@@ -128,7 +135,8 @@ O servidor fica publicado em `127.0.0.1:8000`. O PostgreSQL é acessível pelos 
 | Abrir o shell do Django | `docker compose exec web python manage.py shell` |
 | Executar o lint | `docker compose exec web ruff check .` |
 | Verificar a formatação | `docker compose exec web ruff format --check .` |
-| Executar testes quando forem adicionados | `docker compose exec web pytest` |
+| Executar testes | `docker compose exec web pytest` |
+| Executar testes com cobertura | `docker compose exec web pytest --cov` |
 | Parar e remover os containers, preservando o banco | `docker compose down` |
 | Iniciar novamente | `docker compose up -d` |
 
@@ -160,6 +168,7 @@ docker compose exec web python manage.py createsuperuser
 ```text
 .
 ├── config/          # Configurações, URLs e pontos de entrada ASGI/WSGI
+├── tests/           # Testes de inicialização e integração
 ├── manage.py        # Comandos administrativos do Django
 ├── compose.yml      # Serviços web e db, volume e inicialização do banco
 ├── Dockerfile       # Imagem de desenvolvimento com Python e uv
