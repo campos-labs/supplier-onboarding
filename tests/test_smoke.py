@@ -7,9 +7,12 @@ from django.db import connection
 from django.urls import reverse
 
 
-def test_admin_login_renders(client):
-    response = client.get(reverse('admin:login'))
+def test_admin_redirects_anonymous_visitor_to_login(client):
+    index = reverse('admin:index')
+    response = client.get(index, follow=True)
 
+    login = reverse('admin:login')
+    assert response.redirect_chain == [(f'{login}?next={index}', HTTPStatus.FOUND)]
     assert response.status_code == HTTPStatus.OK
     assert 'form' in response.context
 

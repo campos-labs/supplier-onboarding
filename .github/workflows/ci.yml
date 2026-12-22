@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      COMPOSE_ENV_FILES: .env.example
+    steps:
+      - name: Obter código
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Instalar dependências pelo uv.lock
+        run: docker compose build web
+
+      - name: Verificar código e formatação
+        run: |
+          docker compose run --rm --no-deps web ruff check .
+          docker compose run --rm --no-deps web ruff format --check .
+
+      - name: Verificar Django e migrações
+        run: |
+          docker compose run --rm web python manage.py check
+          docker compose run --rm web python manage.py makemigrations --check --dry-run
+
+      - name: Executar testes com PostgreSQL e cobertura
+        run: docker compose run --rm -e COVERAGE_FILE=/tmp/.coverage web pytest --cov
