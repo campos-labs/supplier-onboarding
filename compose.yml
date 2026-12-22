@@ -36,6 +36,9 @@ services:
       DB_PASSWORD: ${DB_PASSWORD:?Defina DB_PASSWORD}
       DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?Defina DJANGO_SECRET_KEY}
       DJANGO_DEBUG: "${DJANGO_DEBUG:-False}"
+      RUFF_CACHE_DIR: /tmp/ruff-cache
+      PYTEST_ADDOPTS: "-o cache_dir=/tmp/pytest-cache"
+      COVERAGE_FILE: /tmp/.coverage
     ports:
       - "127.0.0.1:8000:8000"
     volumes:

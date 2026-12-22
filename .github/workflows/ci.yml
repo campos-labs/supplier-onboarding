@@ -30,8 +30,8 @@ jobs:
 
       - name: Verificar código e formatação
         run: |
-          docker compose run --rm --no-deps web ruff check --no-cache .
-          docker compose run --rm --no-deps web ruff format --check --no-cache .
+          docker compose run --rm --no-deps web ruff check .
+          docker compose run --rm --no-deps web ruff format --check .
 
       - name: Verificar Django e migrações
         run: |
@@ -39,4 +39,4 @@ jobs:
           docker compose run --rm web python manage.py makemigrations --check --dry-run
 
       - name: Executar testes com PostgreSQL e cobertura
-        run: docker compose run --rm -e COVERAGE_FILE=/tmp/.coverage web pytest --cov -o cache_dir=/tmp/pytest-cache
+        run: docker compose run --rm web pytest --cov

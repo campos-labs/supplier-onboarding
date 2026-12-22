@@ -12,6 +12,7 @@ O repositório está na etapa de estruturação inicial e contém:
 - Administração nativa do Django em `/admin/`.
 - Ambiente de desenvolvimento com Docker Compose, persistência do banco e verificação de disponibilidade do PostgreSQL.
 - Dependências gerenciadas por `uv`, com ferramentas de desenvolvimento Ruff e Pytest.
+- Testes do Django com PostgreSQL e integração contínua pelo GitHub Actions.
 
 As telas e entidades de onboarding, as integrações externas e os workers ainda não estão implementados. O Compose atual executa apenas os serviços `web` e `db`.
 
@@ -100,23 +101,28 @@ O servidor fica publicado em `127.0.0.1:8000`. O PostgreSQL é acessível pelos 
 
 ## Testes e integração contínua
 
-O [workflow de CI](.github/workflows/ci.yml) executa o job `quality` em PRs para a `main` e a cada push na `main`. Para reproduzir as verificações em um clone limpo, execute na raiz do projeto:
+Com o ambiente de desenvolvimento iniciado, execute `docker compose exec web pytest` ou acrescente `--cov` para ver a cobertura no terminal. O serviço `web` grava os caches e o arquivo de cobertura em `/tmp` no container.
+
+O `pytest-django` cria `test_<POSTGRES_DB>`, aplica as migrações e remove o banco de testes ao final. Reserve esse nome para a suíte. O Compose concede a permissão `CREATEDB` ao usuário da aplicação na inicialização do banco.
+
+O [workflow de CI](.github/workflows/ci.yml) executa o job `quality` em PRs para a `main` e a cada push na `main`.
+
+<details>
+<summary>Reproduzir a CI em um ambiente isolado</summary>
+
+Na raiz de um clone limpo, execute os comandos abaixo. Reserve o projeto Compose `supplier-tests` para essa finalidade. O banco usa um volume separado, preservado pelo comando `down`.
 
 ```bash
 docker compose -p supplier-tests --env-file .env.example build web
-docker compose -p supplier-tests --env-file .env.example run --rm --no-deps web ruff check --no-cache .
-docker compose -p supplier-tests --env-file .env.example run --rm --no-deps web ruff format --check --no-cache .
+docker compose -p supplier-tests --env-file .env.example run --rm --no-deps web ruff check .
+docker compose -p supplier-tests --env-file .env.example run --rm --no-deps web ruff format --check .
 docker compose -p supplier-tests --env-file .env.example run --rm web python manage.py check
 docker compose -p supplier-tests --env-file .env.example run --rm web python manage.py makemigrations --check --dry-run
-docker compose -p supplier-tests --env-file .env.example run --rm -e COVERAGE_FILE=/tmp/.coverage web pytest --cov -o cache_dir=/tmp/pytest-cache
+docker compose -p supplier-tests --env-file .env.example run --rm web pytest --cov
 docker compose -p supplier-tests --env-file .env.example down
 ```
 
-Reserve o projeto Compose `supplier-tests` para os testes. Ele usa um volume separado e os valores de exemplo, sem precisar de um `.env` pessoal, de um administrador cadastrado ou de serviços externos. O comando `down` preserva o volume para as próximas execuções.
-
-O `pytest-django` usa `config.settings`, cria `test_<POSTGRES_DB>`, aplica as migrações e remove o banco de testes ao final. Reserve esse nome para a suíte. O usuário da aplicação precisa de `CREATEDB`, concedido na inicialização do Compose.
-
-Os testes em `tests/test_smoke.py` verificam o redirecionamento do visitante para o login do admin e a gravação e leitura de um grupo no PostgreSQL. A cobertura é informativa. O relatório aparece no terminal e o arquivo de cobertura fica no container. Para repetir só a suíte com o ambiente de desenvolvimento iniciado, use `docker compose exec -e COVERAGE_FILE=/tmp/.coverage web pytest --cov -o cache_dir=/tmp/pytest-cache`.
+</details>
 
 ## Comandos úteis
 
@@ -127,9 +133,10 @@ Os testes em `tests/test_smoke.py` verificam o redirecionamento do visitante par
 | Verificar a configuração do Django | `docker compose exec web python manage.py check` |
 | Aplicar novas migrações | `docker compose exec web python manage.py migrate` |
 | Abrir o shell do Django | `docker compose exec web python manage.py shell` |
-| Executar o lint | `docker compose exec web ruff check --no-cache .` |
-| Verificar a formatação | `docker compose exec web ruff format --check --no-cache .` |
+| Executar o lint | `docker compose exec web ruff check .` |
+| Verificar a formatação | `docker compose exec web ruff format --check .` |
 | Executar testes | `docker compose exec web pytest` |
+| Executar testes com cobertura | `docker compose exec web pytest --cov` |
 | Parar e remover os containers, preservando o banco | `docker compose down` |
 | Iniciar novamente | `docker compose up -d` |
 
