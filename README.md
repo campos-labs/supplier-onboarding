@@ -32,7 +32,7 @@ A revisão humana dos documentos é obrigatória. A extração assistida por Gem
 | Python 3.14 e Django 6.1 | Páginas, formulários, autenticação e regras de negócio | Base configurada |
 | PostgreSQL 18 e Psycopg 3 | Persistência e transações | Configurados |
 | uv | Gerenciamento de dependências e arquivo de lock | Configurado |
-| Ruff e Pytest | Análise estática, formatação e testes | Dependências e configuração inicial de Ruff disponíveis; sem suíte de testes própria |
+| Ruff e Pytest | Análise estática, formatação e testes | Testes de inicialização do Django e integração com PostgreSQL |
 | BrasilAPI | Preenchimento assistido por CNPJ | Planejado |
 | MinIO | Armazenamento privado dos documentos originais | Planejado |
 | Taskiq e Redis | Tarefas de extração e entrega ao ERP | Planejado |
@@ -45,7 +45,7 @@ A assinatura dos convites está planejada com `django.core.signing.TimestampSign
 ### Pré-requisitos
 
 - Docker Engine em execução ou Docker Desktop.
-- Docker Compose com suporte a `configs.content`, utilizado pelo `compose.yml`.
+- Docker Compose 2.23.1 ou superior para [`configs.content`](https://docs.docker.com/reference/compose-file/configs/).
 - Porta local `8000` disponível.
 
 Execute os comandos abaixo na raiz deste repositório. Python, uv e PostgreSQL são executados nos containers; não é necessário instalá-los na máquina para seguir este fluxo.
@@ -58,26 +58,7 @@ Se ainda não existir um `.env`, copie o arquivo de exemplo:
 cp .env.example .env
 ```
 
-Edite o `.env` com valores locais, por exemplo:
-
-```dotenv
-# Administração e criação inicial do PostgreSQL
-POSTGRES_DB=supplier_onboarding
-POSTGRES_USER=postgres_admin
-POSTGRES_PASSWORD=substitua_por_uma_senha_local_do_banco
-
-# Conexão utilizada pelo Django
-DB_HOST=db
-DB_PORT=5432
-DB_USER=supplier_app
-DB_PASSWORD=substitua_por_uma_senha_local_da_aplicacao
-
-# Django
-DJANGO_SECRET_KEY=substitua_por_uma_chave_aleatoria
-DJANGO_DEBUG=True
-```
-
-**Ajuste `DB_HOST` e os usuários ao copiar o `.env.example`:** dentro do container, `DB_HOST` deve ser `db`, nome do serviço PostgreSQL no Compose. `POSTGRES_USER` e `DB_USER` devem ser diferentes, pois a inicialização cria um usuário próprio para a aplicação. Os valores de exemplo acima precisam ser substituídos por senhas e uma chave locais.
+Substitua as senhas e a chave do Django por valores locais. Mantenha `DB_HOST=db` e usuários distintos para `POSTGRES_USER` e `DB_USER`, como no [arquivo de exemplo](.env.example). A inicialização do PostgreSQL cria o usuário da aplicação.
 
 | Variável | Uso |
 | --- | --- |
@@ -117,6 +98,21 @@ Atualmente, apenas a rota `/admin/` está configurada. Ainda não há uma págin
 
 O servidor fica publicado em `127.0.0.1:8000`. O PostgreSQL é acessível pelos containers na rede interna, sem porta publicada no host. Essa configuração utiliza `runserver` e foi preparada para desenvolvimento local.
 
+## Testes
+
+Para executar a suíte a partir de um clone limpo, rode na raiz do projeto:
+
+```bash
+docker compose -p supplier-tests --env-file .env.example run --build --rm web pytest --cov
+docker compose -p supplier-tests --env-file .env.example down
+```
+
+Reserve o projeto Compose `supplier-tests` para os testes. Ele usa um volume separado e os valores de exemplo, sem precisar de um `.env` pessoal, de um administrador cadastrado ou de serviços externos. O comando `down` preserva o volume para as próximas execuções.
+
+O `pytest-django` usa `config.settings`, cria `test_<POSTGRES_DB>`, aplica as migrações e remove o banco de testes ao final. Reserve esse nome para a suíte. O usuário da aplicação precisa de `CREATEDB`, concedido na inicialização do Compose.
+
+Os testes em `tests/test_smoke.py` verificam a página de login do admin e a gravação e leitura de um grupo no PostgreSQL. A cobertura é informativa. Em um ambiente de desenvolvimento já iniciado, execute `docker compose exec web pytest --cov`.
+
 ## Comandos úteis
 
 | Ação | Comando |
@@ -128,7 +124,7 @@ O servidor fica publicado em `127.0.0.1:8000`. O PostgreSQL é acessível pelos 
 | Abrir o shell do Django | `docker compose exec web python manage.py shell` |
 | Executar o lint | `docker compose exec web ruff check .` |
 | Verificar a formatação | `docker compose exec web ruff format --check .` |
-| Executar testes quando forem adicionados | `docker compose exec web pytest` |
+| Executar testes | `docker compose exec web pytest` |
 | Parar e remover os containers, preservando o banco | `docker compose down` |
 | Iniciar novamente | `docker compose up -d` |
 
@@ -160,6 +156,7 @@ docker compose exec web python manage.py createsuperuser
 ```text
 .
 ├── config/          # Configurações, URLs e pontos de entrada ASGI/WSGI
+├── tests/           # Testes de inicialização e integração
 ├── manage.py        # Comandos administrativos do Django
 ├── compose.yml      # Serviços web e db, volume e inicialização do banco
 ├── Dockerfile       # Imagem de desenvolvimento com Python e uv
